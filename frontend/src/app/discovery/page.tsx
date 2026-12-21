@@ -121,16 +121,24 @@ async function loadRecentScanRunsView(wallet: string): Promise<ViewScanRun[]> {
 export default async function DiscoveryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ wallet?: string; chain?: string; status?: string }>;
+  searchParams: Promise<{ wallet?: string; chain?: string; status?: string; classification?: string }>;
 }) {
   const params = await searchParams;
   const wallet = (params.wallet ?? DEFAULT_WALLET).trim().toLowerCase();
+  const chainFilter = (params.chain ?? "").trim().toLowerCase();
+  const classificationFilter = (params.classification ?? "").trim().toLowerCase();
   const { candidates, origin } = await safeListCandidates();
   const watchlist = await loadWatchlistView(wallet);
   const alerts = await loadRecentAlertsView(wallet);
   const recentRuns = await loadRecentScanRunsView(wallet);
   const originLabel = origin === "live" ? "Live" : "Offline snapshot";
-  const primaryCandidates = candidates.slice(0, 12);
+  const filteredCandidates = candidates.filter((candidate) => !chainFilter || candidate.chain.toLowerCase() === chainFilter);
+  const filteredWatchlist = watchlist.filter((entry) => {
+    if (chainFilter && entry.chain.toLowerCase() !== chainFilter) return false;
+    if (classificationFilter && (entry.latestClassification ?? "").toLowerCase() !== classificationFilter) return false;
+    return true;
+  });
+  const primaryCandidates = filteredCandidates.slice(0, 12);
 
   return (
     <main className="mx-auto flex min-h-screen max-w-6xl flex-col gap-8 px-6 py-12">
@@ -152,13 +160,46 @@ export default async function DiscoveryPage({
       </header>
 
       <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-medium text-white">Discovery candidates</h2>
-          <span className="text-xs text-slate-400">Top {primaryCandidates.length} of {candidates.length} fetched · identity is resolved before scanning.</span>
+          <span className="text-xs text-slate-400">Top {primaryCandidates.length} of {filteredCandidates.length} matched · identity is resolved before scanning.</span>
+        </div>
+        <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-400">Chain:</span>
+          {[
+            { label: "All", value: "" },
+            { label: "Base", value: "base" },
+            { label: "Ethereum", value: "ethereum" },
+            { label: "Stellar", value: "stellar-public" },
+          ].map((opt) => (
+            <Link
+              key={opt.label}
+              href={{ pathname: "/discovery", query: { wallet, ...(opt.value ? { chain: opt.value } : {}), ...(classificationFilter ? { classification: classificationFilter } : {}) } }}
+              className={`rounded border px-2 py-1 ${chainFilter === opt.value ? "border-emerald-500/50 text-emerald-300" : "border-slate-700 text-slate-300 hover:border-emerald-400/50"}`}
+            >
+              {opt.label}
+            </Link>
+          ))}
+          <span className="ml-2 text-slate-400">Classification:</span>
+          {[
+            { label: "All", value: "" },
+            { label: "Watch", value: "watch" },
+            { label: "Risky", value: "risky" },
+            { label: "Scam", value: "scam" },
+            { label: "Early opportunity", value: "early_opportunity" },
+          ].map((opt) => (
+            <Link
+              key={opt.label}
+              href={{ pathname: "/discovery", query: { wallet, ...(chainFilter ? { chain: chainFilter } : {}), ...(opt.value ? { classification: opt.value } : {}) } }}
+              className={`rounded border px-2 py-1 ${classificationFilter === opt.value ? "border-emerald-500/50 text-emerald-300" : "border-slate-700 text-slate-300 hover:border-emerald-400/50"}`}
+            >
+              {opt.label}
+            </Link>
+          ))}
         </div>
         {primaryCandidates.length === 0 ? (
           <p className="rounded border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-400">
-            No candidates returned from the discovery source.
+            No candidates match the selected filters.
           </p>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
@@ -215,13 +256,13 @@ export default async function DiscoveryPage({
               Refresh
             </Link>
           </div>
-          {watchlist.length === 0 ? (
+          {filteredWatchlist.length === 0 ? (
             <p className="mt-3 text-sm text-slate-400">
-              No watchlist entries yet. Add a candidate from the list above using the API at <code className="text-xs text-slate-300">/api/watchlist</code>.
+              No watchlist entries match the selected filters. Add a candidate from the list above using the API at <code className="text-xs text-slate-300">/api/watchlist</code>.
             </p>
           ) : (
             <ul className="mt-3 space-y-2">
-              {watchlist.map((entry) => {
+              {filteredWatchlist.map((entry) => {
                 const entryClass = entry.latestClassification
                   ? classificationTone[entry.latestClassification]
                   : "border-slate-700 bg-slate-950/60 text-slate-400";

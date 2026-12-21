@@ -217,6 +217,11 @@ async function fetchStellarExpertTop(): Promise<DiscoveryCandidate[]> {
 }
 
 export async function fetchLiveDiscoveryCandidates(chain?: string): Promise<{ candidates: DiscoveryCandidate[]; source: "live" | "offline" }> {
+  if (process.env.APP_MODE === "test" || process.env.NODE_ENV === "test") {
+    const fallback = chain ? offlineFallbackCandidates.filter((candidate) => candidate.chain === chain) : offlineFallbackCandidates;
+    return { candidates: fallback, source: "offline" };
+  }
+
   const wantsStellar = !chain || chain === "stellar-public";
   const wantsEvm = !chain || chain !== "stellar-public";
 
